@@ -121,9 +121,23 @@ local function menu()
   popup:display(hud.header.menu:getPosition())
 end
 
+local function chatState(covered, height, restore, text)
+  if not hud or height <= 0 then return end
+  local panel = modules.game_interface.getBottomPanel()
+  local offset = math.min(hud:getHeight()-52, math.floor(hud:getHeight()*covered/height))
+  panel:setMarginBottom(math.max(0, offset))
+  if panel:getHeight() > 0 then
+    panel:setHeight(math.max(54, math.min(134, math.floor((hud:getHeight()-offset)*0.34))))
+  end
+  modules.game_interface.getBottomActionPanel():setVisible(covered == 0)
+  modules.game_interface.getMapPanel():setMarginBottom(offset)
+  if restore then modules.game_console.setTextEditText(text) end
+end
+
 local function online()
   if hud then return end
   local root = modules.game_interface.getRootPanel()
+  g_ui.onChatState = chatState
   hud = g_ui.loadUI('hud', root)
   modules.client_topmenu.hide()
   modules.game_stats.hide()
@@ -181,6 +195,8 @@ end
 
 local function offline()
   if not hud then return end
+  chatState(0, 1, false)
+  g_ui.onChatState = nil
   disconnect(LocalPlayer, stats)
   clearNotices()
   unread = {}

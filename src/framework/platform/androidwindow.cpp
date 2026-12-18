@@ -650,6 +650,22 @@ void AndroidWindow::openUrl(std::string url)
 
 extern "C"
 {
+    JNIEXPORT void JNICALL Java_com_otclientv8_OTClientV8_chatState(
+        JNIEnv* env, jclass, jint covered, jint height, jstring draft)
+    {
+        const bool restore = draft != nullptr;
+        std::string text;
+        if (restore) {
+            const char* value = env->GetStringUTFChars(draft, nullptr);
+            if (!value) return;
+            text = value;
+            env->ReleaseStringUTFChars(draft, value);
+        }
+        g_dispatcher.addEvent([covered, height, restore, text] {
+            g_lua.callGlobalField("g_ui", "onChatState", covered, height, restore, text);
+        });
+    }
+
     JNIEXPORT void JNICALL Java_com_otclientv8_OTClientV8_commitText(
         JNIEnv* env, jobject obj, jstring text)
     {

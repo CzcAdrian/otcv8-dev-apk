@@ -114,6 +114,14 @@ function init()
 
   consolePanel = g_ui.loadUI('console', modules.game_interface.getBottomPanel())
   consoleTextEdit = consolePanel:getChildById('consoleTextEdit')
+  if g_app.getOs() == 'android' then
+    consoleTextEdit.onMousePress = function(self, pos, button)
+      if button ~= MouseLeftButton then return false end
+      self:focus()
+      g_window.showTextEditor('Chat', '', self:getText(), 2)
+      return true
+    end
+  end
   consoleContentPanel = consolePanel:getChildById('consoleContentPanel')
   consoleTabBar = consolePanel:getChildById('consoleTabBar')
   consoleTabBar:setContentWidget(consoleContentPanel)

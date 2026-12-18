@@ -3,3 +3,5 @@ Fase 00 completada en 7aefba6. Auditoría estática y especificación en docs/mo
 Fase 02 anticipada sobre 470b7fc. androidwindow.cpp/.h, androidcontacts.h y client_mobile/mobile.lua separan joystick y puntero. ci/tests/android_contacts.cpp pasa con g++ C++17. Sintaxis Lua correcta. Pendiente NDK y cancelación en dispositivo. Sigue HUD y navegación.
 
 Fases 01–03 sobre 3fbec59. game_mobilehud + interface.otmod, game_console, game_actionbar, game_battle. HUD, selección, bloqueo, privados y chat compacto. ci/tests/mobile.lua pasó en Linux -mobile con grabación 860. Se vio la interfaz en Xvfb. Pendiente IME Android y validar entradas físicas.
+
+Fase 03 sobre 5abb39e. Android OTClientV8.java, androidwindow.cpp y game_console/game_mobilehud usan editor inferior dedicado y restauran borrador al cancelar. Versión Gradle 1.1.0-alpha.1. Falta validar IME y envío en Android real. Siguiente acción: CI android.

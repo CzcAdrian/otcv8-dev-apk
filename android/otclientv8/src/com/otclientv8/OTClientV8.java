@@ -102,9 +102,105 @@ public class OTClientV8 extends android.app.NativeActivity
         catch (InterruptedException e) { }
     }
 
+    private static native void chatState(int covered, int height, String draft);
+    private android.app.Dialog composer;
+
+    private void openComposer(String text) {
+        if (isFinishing() || isDestroyed() || composer != null) return;
+        final android.app.Dialog dialog = new android.app.Dialog(this);
+        composer = dialog;
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        android.widget.LinearLayout bar = new android.widget.LinearLayout(this);
+        bar.setBackgroundColor(0xff303030);
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setTextColor(0xffffffff);
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(255)});
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND |
+                android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI |
+                android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        input.setText(text);
+        input.setSelection(input.length());
+        bar.addView(input, new android.widget.LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        android.widget.Button send = new android.widget.Button(this);
+        send.setText("Send");
+        bar.addView(send);
+        dialog.setContentView(bar);
+        android.view.Window window = dialog.getWindow();
+        window.setGravity(android.view.Gravity.BOTTOM);
+        window.clearFlags(LayoutParams.FLAG_DIM_BEHIND);
+        window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff303030));
+        window.setSoftInputMode(LayoutParams.SOFT_INPUT_ADJUST_RESIZE | LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        final boolean[] sent = {false};
+        final boolean[] shown = {false};
+        final int[] last = {-1};
+        send.setOnClickListener(v -> {
+            if (sent[0] || !dialog.isShowing() || input.length() == 0) return;
+            sent[0] = true;
+            dialog.dismiss();
+            commitText(input.getText().toString());
+        });
+        input.setOnEditorActionListener((v, action, event) -> {
+            if (action == android.view.inputmethod.EditorInfo.IME_ACTION_SEND ||
+                    (event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER &&
+                     event.getAction() == android.view.KeyEvent.ACTION_DOWN)) {
+                send.performClick();
+                return true;
+            }
+            return false;
+        });
+        dialog.setOnDismissListener(d -> {
+            composer = null;
+            chatState(0, 1, sent[0] ? null : input.getText().toString());
+        });
+        // Both windows use screen coordinates, including when the activity
+        // itself has already been resized by Android.
+        bar.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            if (!dialog.isShowing()) return;
+            View game = getWindow().getDecorView();
+            int[] base = new int[2], pos = new int[2];
+            game.getLocationOnScreen(base);
+            bar.getLocationOnScreen(pos);
+            int height = game.getHeight();
+            int covered = Math.max(0, base[1] + height - pos[1]);
+            if (height > 0 && covered != last[0]) {
+                last[0] = covered;
+                chatState(covered, height, null);
+            }
+            if (android.os.Build.VERSION.SDK_INT < 30) {
+                android.graphics.Rect visible = new android.graphics.Rect();
+                bar.getWindowVisibleDisplayFrame(visible);
+                int screen = getResources().getDisplayMetrics().heightPixels;
+                boolean open = screen - visible.bottom > screen / 5;
+                if (open) shown[0] = true;
+                else if (shown[0]) bar.post(dialog::dismiss);
+            }
+        });
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            bar.setOnApplyWindowInsetsListener((v, insets) -> {
+                if (insets.isVisible(android.view.WindowInsets.Type.ime())) shown[0] = true;
+                else if (shown[0]) v.post(dialog::dismiss);
+                return v.onApplyWindowInsets(insets);
+            });
+        }
+        input.requestFocus();
+        dialog.show();
+        window.setLayout(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+    }
+
+    @Override
+    protected void onPause() {
+        if (composer != null) composer.dismiss();
+        super.onPause();
+    }
+
     public void showTextEdit(final String title, final String description, final String text, final int flags)
     {
-    	if(activeDialog != null) {
+        if ((flags & 2) != 0) {
+            runOnUiThread(() -> openComposer(text));
+            return;
+        }
+        if(activeDialog != null) {
             activeDialog.dismiss();
             activeDialog = null;
     	}
