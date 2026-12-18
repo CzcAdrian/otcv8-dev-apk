@@ -1,4 +1,25 @@
 local actionBars = {}
+local editing = false
+local mobileActions = {
+  previous = 'Previous target', attack = 'Attack selected', next = 'Next target', stop = 'Stop attack',
+  bag = 'Inventory', map = 'Minimap', chat = 'Chat'
+}
+
+function isEditing() return editing end
+
+function toggleEditing()
+  if not g_app.isMobile() then return end
+  editing = not editing
+  for _, bar in ipairs(actionBars) do
+    bar.locked = not editing
+    for _, slot in ipairs(bar.tabBar:getChildren()) do slot.item.selectable = editing end
+    bar.nextPanel.lock:setOn(editing)
+    bar.nextPanel.lock.image:setOn(editing)
+    bar:setBorderColor('#e8b353')
+    bar:setBorderWidth(editing and 2 or 0)
+  end
+  if not editing then destroyAssignWindows() save() end
+end
 local settings = {}
 local settingsFile = ""
 local cachedSettings = nil
@@ -123,6 +144,7 @@ function createActionBars()
 end
 
 function offline()
+  editing = false
   -- save settings to json
   save()
 
@@ -240,6 +262,10 @@ function destroyAssignWindows()
 end
 
 function changeLockState(widget)
+  if g_app.isMobile() then
+    if editing then toggleEditing() end
+    return
+  end
   local actionbar = widget:getParent():getParent()
 
   widget:setOn(not widget:isOn())
@@ -325,7 +351,8 @@ end
 function setupActionBar(n)
   local actionbar = actionBars[n]
   local visible = actionbar:isVisible()
-  locked = settings[actionbar:getId()]
+  local locked = settings[actionbar:getId()]
+  if g_app.isMobile() then locked = not editing end
   actionbar.tabBar.onMouseWheel = nil -- disable scroll wheel
 
   actionbar.locked = locked
@@ -372,11 +399,13 @@ function setupButton(widget)
   widget.text:setImageSource('')
   widget.hotkey = config and config.hotkey or ""
   widget.callback = nil
+  widget.mobileAction = nil
 
   -- add new settings
   if config and config.type then
     widget.item:setOn(true)
     widget.type = config.type
+    if g_app.isMobile() then widget.mobileAction = config.mobileAction end
     widget.text:setText(config.sayText or "")
     if widget.item:getItemId() ~= (config.itemId and config.itemId > 100 and config.itemId or 0) then
       widget.item:setItem(Item.create(config.itemId, 50))
@@ -390,6 +419,7 @@ function setupButton(widget)
     end
   end
 
+  if widget.mobileAction then widget.text:setText(widget.mobileAction) end
   -- callback
   setupAction(widget)
 
@@ -420,9 +450,25 @@ function setupButton(widget)
     cachedSettings = {id=widget:getId(), data=settings[widget:getId()], widget=widget}
   end
 
+  -- Click is emitted once for a completed primary or secondary tap inside
+  -- the same widget. A release alone could belong to a drag from elsewhere.
+  if g_app.isMobile() then
+    widget.item.selectable = editing
+    widget.item.onClick = function(_, pos)
+      if editing then
+        widget.onMouseRelease(widget, pos, MouseRightButton)
+      elseif widget.callback then
+        widget.callback()
+      end
+    end
+  end
+
   -- popupmenu & execute action
   widget.onMouseRelease = function(widget, mousePos, mouseButton)
-    if mouseButton == MouseRightButton then 
+    if g_app.isMobile() then
+      if not editing or mouseButton ~= MouseRightButton then return false end
+    end
+    if mouseButton == MouseRightButton then
 
       local menu = g_ui.createWidget('PopupMenu')
       menu:setGameMenu(true)
@@ -431,7 +477,21 @@ function setupButton(widget)
       menu:addOption(widget.text:getText():len() > 0 and tr('Edit Text') or tr('Assign Text'), function() assignText(widget) end)
       menu:addOption(widget.hotkey and tr('Edit Hotkey') or tr('Assign Hotkey'), function() assignHotkey(widget) end)
 
-      if widget.type > 0 then
+      if g_app.isMobile() then
+        menu:addOption('Combat / Interface', function()
+          local actions = g_ui.createWidget('PopupMenu')
+          for key, label in pairs(mobileActions) do
+            actions:addOption(label, function()
+              if not editing then return end
+              resetSlot(widget)
+              settings[id] = {type=TYPE.BLANK, mobileAction=key, hotkey=widget.hotkey}
+              setupButton(widget)
+            end)
+          end
+          actions:display(mousePos)
+        end)
+      end
+      if widget.type > 0 or widget.mobileAction then
         menu:addSeparator()
         menu:addOption(tr('Clear Action'), function() resetSlot(widget) end)
       end
@@ -442,6 +502,7 @@ function setupButton(widget)
   end
 
   widget.item.onItemChange = function(widget)
+    if g_app.isMobile() and not editing then return end
     widget:setOn(true)
     assignItem(widget:getParent())
   end
@@ -968,7 +1029,15 @@ function assignHotkey(widget)
 end
 
 function setupAction(widget)
-  if widget.type == TYPE.BLANK then 
+  if widget.mobileAction and mobileActions[widget.mobileAction] then
+    widget.callback = function()
+      local key = widget.mobileAction
+      if key == 'bag' then modules.game_inventory.toggle()
+      elseif key == 'map' then modules.game_minimap.toggle()
+      elseif key == 'chat' then modules.game_mobilehud.toggleChat()
+      else modules.game_battle.manualTarget(key) end
+    end
+  elseif widget.type == TYPE.BLANK then
     return
   end
   if widget.type == TYPE.TEXT then
@@ -1073,6 +1142,12 @@ function setupAction(widget)
     end
   end
 
+  if g_app.isMobile() and widget.callback then
+    local execute = widget.callback
+    widget.callback = function()
+      if not editing then execute() end
+    end
+  end
   if widget.hotkey and widget.hotkey:len() > 0 and widget.callback then
     local gameRootPanel = modules.game_interface.getRootPanel()
     g_keyboard.bindKeyPress(widget.hotkey, widget.callback, gameRootPanel)

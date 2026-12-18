@@ -1,0 +1,202 @@
+local hud
+local rowCount = 0
+local notices = {}
+local unread = {}
+local function alerts()
+  return g_settings.getBoolean('classicAlerts', true)
+end
+
+local function updateBadge()
+  local count = 0
+  for _, n in pairs(unread) do count = count + n end
+  hud.header.chat:setText(count > 0 and ('Chat ' .. math.min(99, count)) or 'Chat')
+  hud.header.bell:setText(alerts() and 'Alert' or 'Mute')
+end
+
+local function removeNotice(entry)
+  for i, active in ipairs(notices) do
+    if active == entry then
+      table.remove(notices, i)
+      removeEvent(entry.timer)
+      entry.button:destroy()
+      return
+    end
+  end
+end
+
+local function clearNotices()
+  while notices[1] do removeNotice(notices[1]) end
+end
+
+function read(name)
+  if not hud or not name then return end
+  unread[name] = nil
+  updateBadge()
+end
+
+function toggleChat(name)
+  if not hud then return end
+  local panel = modules.game_interface.getBottomPanel()
+  local open = name or panel:getHeight() <= 5
+  panel:setHeight(open and math.min(134, math.floor(hud:getHeight() * 0.34)) or 0)
+  if open then
+    modules.game_console.focusMobileTab(name)
+  end
+end
+
+function privateMessage(name, message)
+  if not hud then return end
+  local console = modules.game_console
+  if modules.game_interface.isChatVisible() and console.getTab(name) == console.getCurrentTab() then return end
+  unread[name] = (unread[name] or 0) + 1
+  updateBadge()
+  if not alerts() then return end
+  if #notices >= 2 then removeNotice(notices[1]) end
+  local entry = {button = g_ui.createWidget('ClassicKey', hud.notices)}
+  table.insert(notices, entry)
+  entry.button:setOpacity(0.75)
+  entry.button:setText(name .. ': ' .. message:gsub('[\r\n]', ' '))
+  entry.button.onClick = function()
+    toggleChat(name)
+    removeNotice(entry)
+  end
+  entry.timer = scheduleEvent(function() removeNotice(entry) end, 5000)
+end
+
+local function updateStats()
+  local player = g_game.getLocalPlayer()
+  if not hud or not player then return end
+  local function meter(bar, value, maximum)
+    bar:setPercent(maximum > 0 and 100 * value / maximum or 0)
+    bar:setText(value .. ' / ' .. maximum)
+  end
+  meter(hud.vitals.hp, player:getHealth(), player:getMaxHealth())
+  meter(hud.vitals.mp, player:getMana(), player:getMaxMana())
+  local xp = player:getLevelPercent()
+  hud.header.xp:setPercent(xp)
+  hud.header.xp:setText('Lv. ' .. player:getLevel() .. '   ' .. xp .. '%')
+  local minutes = player:getStamina()
+  local cap = math.floor(player:getFreeCapacity())
+  hud.header.info:setText(string.format('STA %d:%02d  Cap %d', math.floor(minutes/60), minutes%60, cap))
+  hud.header.info:setColor(cap < 50 and '#ff957c' or '#cce3b0')
+end
+
+local stats = {onHealthChange=updateStats, onManaChange=updateStats, onLevelChange=updateStats,
+               onFreeCapacityChange=updateStats, onStaminaChange=updateStats}
+
+function selection(creature, targets)
+  if not hud then return end
+  for i, row in ipairs(hud.rows:getChildren()) do
+    local target = targets[i]
+    row:setVisible(target ~= nil and i <= rowCount)
+    row.target = target
+    if target then
+      row:setText(target:getName() .. '  ' .. target:getHealthPercent() .. '%')
+      row:setColor(target == g_game.getAttackingCreature() and '#ff827c' or
+                   target == creature and '#ffcf63' or '#dfdfdf')
+    end
+  end
+  local button = hud.combat.list
+  local attacking = creature and creature == g_game.getAttackingCreature()
+  button:setText(creature and creature:getName() or 'Battle List')
+  button:setColor(attacking and '#ff827c' or '#eacd81')
+end
+
+local function menu()
+  local popup = g_ui.createWidget('PopupMenu')
+  popup:setGameMenu(true)
+  local direct = g_settings.getBoolean('classicDirectAttack', false)
+  popup:addOption(direct and 'Targets: attack' or 'Targets: select', function()
+    g_settings.set('classicDirectAttack', not direct)
+  end)
+  popup:addOption(modules.game_actionbar.isEditing() and 'Save hotkeys' or 'Edit hotkeys', modules.game_actionbar.toggleEditing)
+  popup:addOption('Battle filters', modules.game_battle.toggle)
+  popup:addOption('Classic toolbar', modules.client_topmenu.toggle)
+  popup:addOption('Quest Log', modules.game_questlog.toggle)
+  popup:addOption('VIP', modules.game_viplist.toggle)
+  popup:addOption('Options', modules.client_options.toggle)
+  popup:addOption('Zoom +', function() modules.game_interface.getMapPanel():zoomIn() end)
+  popup:addOption('Zoom -', function() modules.game_interface.getMapPanel():zoomOut() end)
+  popup:addOption('Logout', function() modules.game_interface.tryLogout(true) end)
+  popup:display(hud.header.menu:getPosition())
+end
+
+local function online()
+  if hud then return end
+  local root = modules.game_interface.getRootPanel()
+  hud = g_ui.loadUI('hud', root)
+  modules.client_topmenu.hide()
+  modules.game_stats.hide()
+  root.gameRightPanels:setMarginTop(32)
+  for i=1,3 do
+    local row = g_ui.createWidget('ClassicKey', hud.rows)
+    row:setHeight(28)
+    row:setOpacity(0.87)
+    row:hide()
+    row.onClick = function()
+      if row.target then modules.game_battle.chooseTarget(row.target) end
+    end
+  end
+  hud.rows:setVisible(g_settings.getBoolean('classicBattleRows', true))
+  root.gameLeftPanels:setMarginTop(92)
+  root.gameBottomPanel:setHeight(0)
+  root.gameLeftActions.chat.onClick = function() toggleChat() end
+  local function resize()
+    local width = hud:getWidth()
+    rowCount = math.max(0, math.min(3, math.floor((hud:getHeight()-292)/28)))
+    local available = hud:getHeight()-94-rowCount*28
+    root.gameRightPanels:setMarginBottom(150)
+    local space = math.max(120, math.min(320, width - 404))
+    hud.vitals:setWidth(space)
+    hud.notices:setWidth(space)
+    hud.header.xp:setWidth(math.max(76, width - 499))
+    for _, child in ipairs(root.gameLeftActions:getChildren()) do
+      child:setHeight(math.max(36, math.min(64, math.floor(available/5))))
+    end
+  end
+  hud.onGeometryChange = resize
+  resize()
+  hud.header.menu.onClick = menu
+  hud.header.chat.onClick = function() toggleChat() end
+  hud.header.bell.onClick = function()
+    g_settings.set('classicAlerts', not alerts())
+    clearNotices()
+    updateBadge()
+  end
+  hud.header.skills.onClick = modules.game_skills.toggle
+  hud.header.map.onClick = modules.game_minimap.toggle
+  hud.header.bag.onClick = modules.game_inventory.toggle
+  hud.combat.list.onClick = function()
+    if rowCount == 0 then return modules.game_battle.toggle() end
+    hud.rows:setVisible(not hud.rows:isVisible())
+    g_settings.set('classicBattleRows', hud.rows:isVisible())
+  end
+  for _, key in ipairs({'previous','attack','next','stop'}) do
+    hud.combat[key].onClick = function() modules.game_battle.manualTarget(key) end
+  end
+  connect(LocalPlayer, stats)
+  updateStats()
+  updateBadge()
+end
+
+local function offline()
+  if not hud then return end
+  disconnect(LocalPlayer, stats)
+  clearNotices()
+  unread = {}
+  modules.client_topmenu.show()
+  hud:destroy()
+  hud = nil
+end
+
+function init()
+  if not g_app.isMobile() then return end
+  connect(g_game, {onGameStart=online, onGameEnd=offline})
+  if g_game.isOnline() then online() end
+end
+
+function terminate()
+  if not g_app.isMobile() then return end
+  disconnect(g_game, {onGameStart=online, onGameEnd=offline})
+  offline()
+end

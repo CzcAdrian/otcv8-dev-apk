@@ -322,7 +322,16 @@ function load()
   loadCommunicationSettings()
 end
 
+function focusMobileTab(name)
+  if name then consoleTabBar:selectTab(getTab(name) or addPrivateChannel(name)) end
+  local tab = getCurrentTab()
+  if tab then modules.game_mobilehud.read(tab:getText()) end
+end
+
 function onTabChange(tabBar, tab)
+  if g_app.isMobile() and tab and modules.game_mobilehud and modules.game_interface.isChatVisible() then
+    modules.game_mobilehud.read(tab:getText())
+  end
   if tab == defaultTab or tab == serverTab then
     consolePanel:getChildById('closeChannelButton'):disable()
   else
@@ -541,7 +550,7 @@ function addPrivateText(text, speaktype, name, isPrivateCommand, creatureName)
 
   local privateTab = getTab(name)
   if privateTab == nil then
-    if (modules.client_options.getOption('showPrivateMessagesInConsole') and not focus) or (isPrivateCommand and not privateTab) then
+    if (not g_app.isMobile() and modules.client_options.getOption('showPrivateMessagesInConsole') and not focus) or (isPrivateCommand and not privateTab) then
       privateTab = defaultTab
     else
       privateTab = addTab(name, focus)
@@ -1117,7 +1126,9 @@ function onTalk(name, level, mode, message, channelId, creaturePos)
     addText(composedMessage, speaktype, name .. '\'...', name)
   elseif speaktype.private then
     addPrivateText(composedMessage, speaktype, name, false, name)
-    if modules.client_options.getOption('showPrivateMessagesOnScreen') and speaktype ~= SpeakTypesSettings.privateNpcToPlayer then
+    if g_app.isMobile() and modules.game_mobilehud and not speaktype.npcChat then
+      modules.game_mobilehud.privateMessage(name, message)
+    elseif modules.client_options.getOption('showPrivateMessagesOnScreen') and speaktype ~= SpeakTypesSettings.privateNpcToPlayer then
       modules.game_textmessage.displayPrivateMessage(name .. ':\n' .. message)
     end
   else

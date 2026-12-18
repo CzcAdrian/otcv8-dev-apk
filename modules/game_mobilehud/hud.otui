@@ -1,0 +1,143 @@
+ClassicKey < Button
+  width: 44
+  height: 32
+  focusable: false
+
+ClassicMeter < ProgressBar
+  height: 20
+  width: 130
+  phantom: true
+  color: white
+  text-align: center
+  border-width: 1
+  border-color: #999999
+
+UIWidget
+  id: mobileHud
+  anchors.fill: parent
+  focusable: false
+  phantom: true
+
+  UIWidget
+    id: header
+    anchors.top: parent.top
+    anchors.left: parent.left
+    anchors.right: parent.right
+    height: 32
+    image-source: /images/ui/panel_top
+    image-border: 3
+    focusable: false
+    layout:
+      type: horizontalBox
+
+    ClassicKey
+      id: menu
+      text: Menu
+    ClassicMeter
+      id: xp
+      background-color: #907333
+    Label
+      id: info
+      width: 147
+      text-align: center
+      color: #cce3b0
+    ClassicKey
+      id: voice
+      text: Mic / Spk
+      width: 68
+      enabled: false
+    ClassicKey
+      id: bell
+      text: Alert
+    ClassicKey
+      id: chat
+      width: 64
+      text: Chat
+    ClassicKey
+      id: skills
+      text: Skills
+    ClassicKey
+      id: map
+      icon: /images/topbuttons/minimap
+    ClassicKey
+      id: bag
+      icon: /images/topbuttons/inventory
+
+  UIWidget
+    id: vitals
+    anchors.top: header.bottom
+    anchors.horizontalCenter: parent.horizontalCenter
+    height: 20
+    width: 260
+    phantom: true
+    focusable: false
+    layout:
+      type: horizontalBox
+
+    ClassicMeter
+      id: hp
+      background-color: #b83734
+    ClassicMeter
+      id: mp
+      background-color: #354c9b
+
+  UIWidget
+    id: combat
+    anchors.top: header.bottom
+    anchors.left: parent.left
+    size: 192 60
+    focusable: false
+    background-color: #252525cc
+
+    ClassicKey
+      id: list
+      anchors.top: parent.top
+      anchors.left: parent.left
+      width: 192
+      height: 26
+      text: Battle List
+      color: #eacd81
+
+    ClassicKey
+      id: previous
+      anchors.left: parent.left
+      anchors.bottom: parent.bottom
+      text: <
+    ClassicKey
+      id: attack
+      anchors.left: prev.right
+      anchors.bottom: parent.bottom
+      width: 56
+      text: Attack
+    ClassicKey
+      id: next
+      anchors.left: prev.right
+      anchors.bottom: parent.bottom
+      text: >
+    ClassicKey
+      id: stop
+      anchors.left: prev.right
+      anchors.bottom: parent.bottom
+      width: 48
+      text: Stop
+
+  UIWidget
+    id: rows
+    anchors.top: combat.bottom
+    anchors.left: combat.left
+    width: 192
+    height: 84
+    phantom: true
+    focusable: false
+    layout:
+      type: verticalBox
+
+  UIWidget
+    id: notices
+    anchors.top: vitals.bottom
+    anchors.horizontalCenter: parent.horizontalCenter
+    size: 240 68
+    phantom: true
+    focusable: false
+    layout:
+      type: verticalBox

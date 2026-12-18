@@ -14,6 +14,50 @@ prevCreature = nil
 battleButtons = {}
 local ageNumber = 1
 local ages = {}
+local selected
+local targets = {}
+
+local function selectCreature(creature)
+  selected = creature
+  newHoveredCreature = creature
+  if modules.game_mobilehud then modules.game_mobilehud.selection(creature, targets) end
+end
+
+function chooseTarget(target)
+  if not g_app.isMobile() or not g_game.isOnline() then return end
+  checkCreatures()
+  for _, current in ipairs(targets) do
+    if current == target then
+      selectCreature(current)
+      return
+    end
+  end
+end
+
+function manualTarget(action)
+  if not g_app.isMobile() or not g_game.isOnline() then return end
+  if action == 'stop' then return g_game.cancelAttack() end
+  checkCreatures()
+  if action == 'attack' then
+    if selected and selected ~= g_game.getAttackingCreature() then g_game.attack(selected) end
+    return
+  end
+  if #targets == 0 then return end
+  local step = action == 'previous' and -1 or 1
+  local index = step == 1 and 0 or 1
+  for i, creature in ipairs(targets) do
+    if creature == selected then index = i break end
+  end
+  selectCreature(targets[(index - 1 + step) % #targets + 1])
+  if g_settings.getBoolean('classicDirectAttack', false) and selected ~= g_game.getAttackingCreature() then
+    g_game.attack(selected)
+  end
+end
+
+local function clearTarget()
+  targets = {}
+  selectCreature(nil)
+end
 
 function init()  
   g_ui.importStyle('battlebutton')
@@ -78,13 +122,15 @@ function init()
     onAppear = updateSquare,
     onDisappear = updateSquare
   })  
-  connect(g_game, { 
+  connect(g_game, {
+    onGameEnd = clearTarget,
     onAttackingCreatureChange = updateSquare,
     onFollowingCreatureChange = updateSquare 
   })
 end
 
 function terminate()
+  disconnect(g_game, {onGameEnd=clearTarget})
   if battleButton == nil then
     return
   end
@@ -263,6 +309,8 @@ function checkCreatures()
   sortCreatures(creatures)
   battlePanel:getLayout():disableUpdates()
   
+  local valid = false
+  targets = {}
   -- sorting
   local ascOrder = isSortAsc()
   for i=1,#creatures do  
@@ -271,19 +319,24 @@ function checkCreatures()
       creature = creatures[#creatures - i + 1]
 	  end
     local battleButton = battleButtons[i]      
+    if g_app.isMobile() then
+      if not creature:isNpc() then table.insert(targets, creature) end
+      battleButton.isHovered = selected == creature
+      if selected == creature then valid = true end
+    end
     battleButton:creatureSetup(creature)
     battleButton:show()
     battleButton:setOn(true)
   end
   
-  if g_app.isMobile() and #creatures > 0 then
-    onBattleButtonHoverChange(battleButtons[1], true)
+  if g_app.isMobile() then
+    selectCreature(valid and selected or nil)
   end
     
   for i=#creatures + 1,maxCreatures do
     if battleButtons[i]:isHidden() then break end
     battleButtons[i]:hide()
-    battleButton:setOn(false)
+    if g_app.isMobile() then battleButtons[i]:setOn(false) else battleButton:setOn(false) end
   end
 
   battlePanel:getLayout():enableUpdates()
@@ -382,6 +435,7 @@ function onBattleButtonMouseRelease(self, mousePosition, mouseButton)
     modules.game_interface.createThingMenu(mousePosition, nil, nil, self.creature)
     return true
   elseif mouseButton == MouseLeftButton and not g_mouse.isPressed(MouseRightButton) then
+    if g_app.isMobile() then selectCreature(self.creature) end
     if self.isTarget then
       g_game.cancelAttack()
     else
