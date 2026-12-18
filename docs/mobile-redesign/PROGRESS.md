@@ -13,3 +13,5 @@ Fase 05 sobre 1171105. game_actionbar/mobileprofiles.lua, actionbar.lua, actionb
 Integración sobre 7fab08f. Primera candidata Android 013a365 verificada por CI 50252665750. Alpha.2 añade márgenes de recorte, paginación táctil, opacidad, contadores de elementos visibles, palabras NPC, protección de teclado y prueba de estado de chat. Archivos en android-modern, OTClientV8.java, client_mobile, game_actionbar, game_hotkeys, game_battle, game_console, game_mobilehud y ci/tests. Replay -mobile pasó con lógica de IME simulada. Pendientes Android físico y Windows.
 
 Ajuste compacto sobre 1afe904. Android alpha.2 completó el job de GitHub 50253775203. En la captura, el contenedor derecho cerraba el inventario al reducir la altura. Alpha.3 reserva espacio según altura, alterna minimapa y equipo, añade iconos y limpia arrastre en cancelación. Evita que un NPC cambie la pestaña durante escritura. Replay 860 pasó con geometría y pestaña simuladas.
+
+Pruebas ampliadas en ci/tests y comandos en TEST_PLAN.md. Pendiente validar artefactos de la candidata compacta y documentar resultados finales.
