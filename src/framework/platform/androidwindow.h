@@ -3,6 +3,8 @@
 
 #include "platformwindow.h"
 
+#include "androidcontacts.h"
+
 class AndroidWindow : public PlatformWindow {
     enum EventType {
         TOUCH_DOWN,
@@ -92,6 +94,9 @@ private:
     EGLContext m_eglContext;
     EGLDisplay m_eglDisplay;
     EGLSurface m_eglSurface;
+    AndroidContacts m_contacts;
+    void cancelTouches();
+    bool m_touchDrag = false;
     InputEvent m_multiInputEvent[3];
 };
 

@@ -8,6 +8,37 @@ local keypadButton
 local keypadEvent
 local keypadMousePos = {x=0.5, y=0.5}
 local keypadTicks = 0
+local padHeld = false
+local android = g_app.getOs() == 'android'
+
+local function stopPad()
+  padHeld = false
+  removeEvent(keypadEvent)
+  keypadEvent = nil
+  keypad.pointer:setMarginTop(0)
+  keypad.pointer:setMarginLeft(0)
+end
+
+-- Android keeps this contact separate from the pointer used for clicks.
+local function androidPad(phase, x, y)
+  if phase == 2 then
+    stopPad()
+    return true
+  end
+  local pos = {x=x, y=y}
+  if phase == 0 then
+    if not keypad:isVisible() or g_ui.isMouseGrabbed() or
+       rootWidget:recursiveGetChildByPos(pos, false) ~= keypad then return false end
+    if padHeld then return true end
+    padHeld = true
+    keypadTicks = 0
+  end
+  if padHeld then
+    onKeypadTouchMove(keypad, pos)
+    if phase == 0 then executeWalk() end
+  end
+  return true
+end
 
 -- public functions
 function init()
@@ -24,6 +55,7 @@ function init()
       keypad:setVisible(false)
       return
     end
+    if not keypadButton:isChecked() then stopPad() end
     keypad:setVisible(keypadButton:isChecked())
   end)
   keypadButton:setChecked(true)
@@ -39,11 +71,15 @@ function init()
     onTouchRelease = onMouseRelease,
     onMouseMove = onMouseMove 
   })
-  connect(keypad, {
+  if android then
+    g_ui.onAndroidPad = androidPad
+  else
+    connect(keypad, {
     onTouchPress = onKeypadTouchPress,
     onTouchRelease = onKeypadTouchRelease,  
     onMouseMove = onKeypadTouchMove
   })
+  end
   connect(g_game, { 
     onGameStart = online,
     onGameEnd = offline 
@@ -65,11 +101,16 @@ function terminate()
     onTouchRelease = onMouseRelease,
     onMouseMove = onMouseMove 
   })
-  disconnect(keypad, {
+  if android then
+    g_ui.onAndroidPad = nil
+    stopPad()
+  else
+    disconnect(keypad, {
     onTouchPress = onKeypadTouchPress,
     onTouchRelease = onKeypadTouchRelease,  
     onMouseMove = onKeypadTouchMove
   })
+  end
   disconnect(g_game, { 
     onGameStart = online,
     onGameEnd = offline 
@@ -82,6 +123,7 @@ function terminate()
 end
 
 function hide()
+  stopPad()
   overlay:hide()
 end
 
@@ -97,6 +139,7 @@ function online()
 end
 
 function offline()
+  stopPad()
   keypad:hide()
 end
 
@@ -167,7 +210,8 @@ end
 function executeWalk()
   removeEvent(keypadEvent)
   keypadEvent = nil
-  if not modules.game_walking or not g_mouse.isPressed(MouseTouch) then
+  if not modules.game_walking or not keypad:isVisible() or
+     (android and not padHeld) or (not android and not g_mouse.isPressed(MouseTouch)) then
     keypad.pointer:setMarginTop(0)
     keypad.pointer:setMarginLeft(0)
     return

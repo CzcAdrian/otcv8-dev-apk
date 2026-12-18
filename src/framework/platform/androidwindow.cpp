@@ -22,6 +22,8 @@
 
 #include <framework/core/eventdispatcher.h>
 #include "androidwindow.h"
+#include <framework/ui/uimanager.h>
+#include <framework/luaengine/luainterface.h>
 
 AndroidWindow g_androidWindow;
 
@@ -370,6 +372,10 @@ void AndroidWindow::setIcon(const std::string& iconFile) {}
 
 void AndroidWindow::handleCmd(int32_t cmd)
 {
+    if (cmd == APP_CMD_LOST_FOCUS || cmd == APP_CMD_PAUSE || cmd == APP_CMD_STOP ||
+        cmd == APP_CMD_TERM_WINDOW || cmd == APP_CMD_DESTROY)
+        g_dispatcher.addEvent([this] { cancelTouches(); });
+
     switch (cmd) {
     case APP_CMD_SAVE_STATE:
         break;
@@ -405,112 +411,154 @@ void AndroidWindow::handleCmd(int32_t cmd)
     updateSize();
 }
 
+void AndroidWindow::cancelTouches()
+{
+    if (!m_onInputEvent) return;
+    if (m_contacts.active(AndroidContacts::Pad))
+        g_lua.callGlobalField("g_ui", "onAndroidPad", 2, 0, 0);
+    m_contacts = AndroidContacts();
+    for (auto button : {Fw::MouseTouch, Fw::MouseTouch2, Fw::MouseTouch3, Fw::MouseLeftButton}) {
+        m_mouseButtonStates[button] = false;
+        g_ui.updatePressedWidget(button, nullptr, Point(), false);
+    }
+    if (m_touchDrag) g_ui.updateDraggingWidget(nullptr);
+    m_touchDrag = false;
+}
+
 int AndroidWindow::handleInput(AInputEvent* event)
 {
-    int32_t eventType = AInputEvent_getType(event);
-    int32_t action = AKeyEvent_getAction(event);
-    int32_t key_val = eventType == AINPUT_EVENT_TYPE_KEY ? AKeyEvent_getKeyCode(event) : 0;
-    int pointerId = 0;
-    Point mousePos;
-    if (eventType == AINPUT_EVENT_TYPE_MOTION) {
-        pointerId = (action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
-        mousePos = Point(AMotionEvent_getX(event, pointerId) / m_scaling, AMotionEvent_getY(event, pointerId) / m_scaling);
-    }
-    g_dispatcher.addEventEx("AndroidWindow::handleInput", [&, eventType, action, key_val, pointerId, mousePos] {
-        if (!m_onInputEvent) return;
-        static ticks_t lastPress = 0;
-        static bool pressed = false;
-        static Point touchStartPos(0, 0);
-        if (eventType == AINPUT_EVENT_TYPE_MOTION) {
-            int actionType = action & AMOTION_EVENT_ACTION_MASK;
-            if (pointerId == 1 || pointerId == 2) { // multitouch
-                if (actionType == AMOTION_EVENT_ACTION_POINTER_DOWN) {
-                    m_multiInputEvent[pointerId].reset(Fw::MousePressInputEvent);
-                    m_multiInputEvent[pointerId].mousePos = mousePos;
-                    m_multiInputEvent[pointerId].mouseButton = pointerId == 1 ? Fw::MouseTouch2 : Fw::MouseTouch3;
-                    m_mouseButtonStates[m_multiInputEvent[pointerId].mouseButton] = true;
-                    m_onInputEvent(m_multiInputEvent[pointerId]);
-                } else if (actionType == AMOTION_EVENT_ACTION_POINTER_UP) {
-                    m_multiInputEvent[pointerId].reset(Fw::MouseReleaseInputEvent);
-                    m_multiInputEvent[pointerId].mousePos = mousePos;
-                    m_multiInputEvent[pointerId].mouseButton = pointerId == 1 ? Fw::MouseTouch2 : Fw::MouseTouch3;
-                    m_mouseButtonStates[m_multiInputEvent[pointerId].mouseButton] = false;
-                    m_onInputEvent(m_multiInputEvent[pointerId]);
+    const int eventType = AInputEvent_getType(event);
+    const bool motion = eventType == AINPUT_EVENT_TYPE_MOTION;
+    if (!motion && eventType != AINPUT_EVENT_TYPE_KEY) return 0;
+    const int action = motion ? AMotionEvent_getAction(event) : AKeyEvent_getAction(event);
+    const int key_val = motion ? 0 : AKeyEvent_getKeyCode(event);
+    const int kind = action & AMOTION_EVENT_ACTION_MASK;
+    const size_t index = (action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
+    const bool all = motion && kind == AMOTION_EVENT_ACTION_MOVE;
+    const size_t count = motion ? AMotionEvent_getPointerCount(event) : 0;
+    // Copy coordinates before returning the native event to Android.
+    for (size_t i = all ? 0 : index; i < (all ? count : index + 1); ++i) {
+        const int id = i < count ? AMotionEvent_getPointerId(event, i) : -1;
+        Point mousePos;
+        if (i < count)
+            mousePos = Point(AMotionEvent_getX(event, i) / m_scaling, AMotionEvent_getY(event, i) / m_scaling);
+        g_dispatcher.addEventEx("AndroidWindow::handleInput", [this, eventType, action, key_val, id, mousePos] {
+            if (!m_onInputEvent) return;
+            static ticks_t lastPress = 0;
+            static Point touchStartPos(0, 0);
+            bool& pressed = m_touchDrag;
+            if (eventType == AINPUT_EVENT_TYPE_MOTION) {
+                int actionType = action & AMOTION_EVENT_ACTION_MASK;
+                if (actionType == AMOTION_EVENT_ACTION_CANCEL) return cancelTouches();
+                const bool down = actionType == AMOTION_EVENT_ACTION_DOWN || actionType == AMOTION_EVENT_ACTION_POINTER_DOWN;
+                const bool up = actionType == AMOTION_EVENT_ACTION_UP || actionType == AMOTION_EVENT_ACTION_POINTER_UP;
+                if (!down && !up && actionType != AMOTION_EVENT_ACTION_MOVE) return;
+                if (id < 0) return;
+                if (actionType == AMOTION_EVENT_ACTION_DOWN) cancelTouches();
+                int pointerId = m_contacts.find(id);
+                if (down) {
+                    if (pointerId != AndroidContacts::Invalid) return;
+                    const bool pad = g_lua.callGlobalField<bool>("g_ui", "onAndroidPad", 0, mousePos.x, mousePos.y);
+                    pointerId = m_contacts.begin(id, pad);
+                } else if (up) {
+                    pointerId = m_contacts.end(id);
                 }
-                return;
-            }
+                if (pointerId == AndroidContacts::Invalid) return;
+                if (pointerId == AndroidContacts::Pad) {
+                    if (!down) g_lua.callGlobalField("g_ui", "onAndroidPad", up ? 2 : 1, mousePos.x, mousePos.y);
+                    return;
+                }
+                if (down) actionType = pointerId ? AMOTION_EVENT_ACTION_POINTER_DOWN : AMOTION_EVENT_ACTION_DOWN;
+                if (up) actionType = pointerId ? AMOTION_EVENT_ACTION_POINTER_UP : AMOTION_EVENT_ACTION_UP;
+                if (pointerId == 1 || pointerId == 2) { // multitouch
+                    if (actionType == AMOTION_EVENT_ACTION_POINTER_DOWN) {
+                        m_multiInputEvent[pointerId].reset(Fw::MousePressInputEvent);
+                        m_multiInputEvent[pointerId].mousePos = mousePos;
+                        m_multiInputEvent[pointerId].mouseButton = pointerId == 1 ? Fw::MouseTouch2 : Fw::MouseTouch3;
+                        m_mouseButtonStates[m_multiInputEvent[pointerId].mouseButton] = true;
+                        m_onInputEvent(m_multiInputEvent[pointerId]);
+                    } else if (actionType == AMOTION_EVENT_ACTION_POINTER_UP) {
+                        m_multiInputEvent[pointerId].reset(Fw::MouseReleaseInputEvent);
+                        m_multiInputEvent[pointerId].mousePos = mousePos;
+                        m_multiInputEvent[pointerId].mouseButton = pointerId == 1 ? Fw::MouseTouch2 : Fw::MouseTouch3;
+                        m_mouseButtonStates[m_multiInputEvent[pointerId].mouseButton] = false;
+                        m_onInputEvent(m_multiInputEvent[pointerId]);
+                    }
+                    return;
+                }
 
-            m_inputEvent.reset(Fw::MouseMoveInputEvent);
-            m_inputEvent.mouseMoved = mousePos - m_inputEvent.mousePos;
-            m_inputEvent.mousePos = mousePos;
-            m_onInputEvent(m_inputEvent);
-
-            if (actionType == AMOTION_EVENT_ACTION_DOWN) {
-                lastPress = g_clock.millis();
-                m_inputEvent.reset(Fw::MousePressInputEvent);
-                m_inputEvent.mouseButton = Fw::MouseTouch;
-                m_mouseButtonStates[Fw::MouseTouch] = true;
+                m_inputEvent.reset(Fw::MouseMoveInputEvent);
+                m_inputEvent.mouseMoved = mousePos - m_inputEvent.mousePos;
+                m_inputEvent.mousePos = mousePos;
                 m_onInputEvent(m_inputEvent);
-                touchStartPos = mousePos;
-            } else if (actionType == AMOTION_EVENT_ACTION_UP || actionType == AMOTION_EVENT_ACTION_POINTER_UP) {
-                m_inputEvent.reset(Fw::MouseReleaseInputEvent);
-                m_inputEvent.mouseButton = Fw::MouseTouch;
-                m_mouseButtonStates[Fw::MouseTouch] = false;
-                m_onInputEvent(m_inputEvent);
-                if (pointerId == 0) {
-                    if (!pressed) {
-                        if (lastPress + 500 < stdext::millis()) {
-                            m_inputEvent.reset(Fw::MousePressInputEvent);
-                            m_inputEvent.mouseButton = Fw::MouseRightButton;
-                            m_onInputEvent(m_inputEvent);
 
-                            m_inputEvent.reset(Fw::MouseReleaseInputEvent);
-                            m_inputEvent.mouseButton = Fw::MouseRightButton;
-                            m_onInputEvent(m_inputEvent);
+                if (actionType == AMOTION_EVENT_ACTION_DOWN) {
+                    lastPress = g_clock.millis();
+                    m_inputEvent.reset(Fw::MousePressInputEvent);
+                    m_inputEvent.mouseButton = Fw::MouseTouch;
+                    m_mouseButtonStates[Fw::MouseTouch] = true;
+                    m_onInputEvent(m_inputEvent);
+                    touchStartPos = mousePos;
+                } else if (actionType == AMOTION_EVENT_ACTION_UP || actionType == AMOTION_EVENT_ACTION_POINTER_UP) {
+                    m_inputEvent.reset(Fw::MouseReleaseInputEvent);
+                    m_inputEvent.mouseButton = Fw::MouseTouch;
+                    m_mouseButtonStates[Fw::MouseTouch] = false;
+                    m_onInputEvent(m_inputEvent);
+                    if (pointerId == 0) {
+                        if (!pressed) {
+                            if (lastPress + 500 < stdext::millis()) {
+                                m_inputEvent.reset(Fw::MousePressInputEvent);
+                                m_inputEvent.mouseButton = Fw::MouseRightButton;
+                                m_onInputEvent(m_inputEvent);
+
+                                m_inputEvent.reset(Fw::MouseReleaseInputEvent);
+                                m_inputEvent.mouseButton = Fw::MouseRightButton;
+                                m_onInputEvent(m_inputEvent);
+                            } else {
+                                lastPress = stdext::millis();
+                                m_inputEvent.reset(Fw::MousePressInputEvent);
+                                m_inputEvent.mouseButton = Fw::MouseLeftButton;
+                                m_onInputEvent(m_inputEvent);
+
+                                m_inputEvent.reset(Fw::MouseReleaseInputEvent);
+                                m_inputEvent.mouseButton = Fw::MouseLeftButton;
+                                m_onInputEvent(m_inputEvent);
+                            }
                         } else {
-                            lastPress = stdext::millis();
-                            m_inputEvent.reset(Fw::MousePressInputEvent);
-                            m_inputEvent.mouseButton = Fw::MouseLeftButton;
-                            m_onInputEvent(m_inputEvent);
-
+                            pressed = false;
                             m_inputEvent.reset(Fw::MouseReleaseInputEvent);
                             m_inputEvent.mouseButton = Fw::MouseLeftButton;
+                            m_mouseButtonStates[Fw::MouseLeftButton] = false;
                             m_onInputEvent(m_inputEvent);
                         }
-                    } else {
-                        pressed = false;
-                        m_inputEvent.reset(Fw::MouseReleaseInputEvent);
+                    }
+                } else if (actionType == AMOTION_EVENT_ACTION_MOVE) {
+                    int dist = std::max(std::abs(touchStartPos.x - mousePos.x), std::abs(touchStartPos.y - mousePos.y));
+                    if (!pressed && dist > 8) {
+                        pressed = true;
+                        m_inputEvent.reset(Fw::MouseMoveInputEvent);
+                        m_inputEvent.mouseMoved = touchStartPos - m_inputEvent.mousePos;
+                        m_inputEvent.mousePos = touchStartPos;
+                        m_onInputEvent(m_inputEvent);
+
+                        m_inputEvent.reset(Fw::MousePressInputEvent);
                         m_inputEvent.mouseButton = Fw::MouseLeftButton;
-                        m_mouseButtonStates[Fw::MouseLeftButton] = false;
+                        m_mouseButtonStates[Fw::MouseLeftButton] = true;
                         m_onInputEvent(m_inputEvent);
                     }
                 }
-            } else if (actionType == AMOTION_EVENT_ACTION_MOVE) {
-                int dist = std::max(std::abs(touchStartPos.x - mousePos.x), std::abs(touchStartPos.y - mousePos.y));
-                if (!pressed && dist > 8) {
-                    pressed = true;
-                    m_inputEvent.reset(Fw::MouseMoveInputEvent);
-                    m_inputEvent.mouseMoved = touchStartPos - m_inputEvent.mousePos;
-                    m_inputEvent.mousePos = touchStartPos;
-                    m_onInputEvent(m_inputEvent);
-
-                    m_inputEvent.reset(Fw::MousePressInputEvent);
-                    m_inputEvent.mouseButton = Fw::MouseLeftButton;
-                    m_mouseButtonStates[Fw::MouseLeftButton] = true;
-                    m_onInputEvent(m_inputEvent);
+            } else if (eventType == AINPUT_EVENT_TYPE_KEY) {
+                Fw::Key key = Fw::KeyUnknown;
+                if (m_keyMap.find(key_val) != m_keyMap.end())
+                    key = m_keyMap[key_val];
+                if (action == AKEY_EVENT_ACTION_DOWN) {
+                    processKeyDown(key);
+                } else if (action == AKEY_EVENT_ACTION_UP) {
+                    processKeyUp(key);
                 }
             }
-        } else if (eventType == AINPUT_EVENT_TYPE_KEY) {
-            Fw::Key key = Fw::KeyUnknown;
-            if (m_keyMap.find(key_val) != m_keyMap.end())
-                key = m_keyMap[key_val];
-            if (action == AKEY_EVENT_ACTION_DOWN) {
-                processKeyDown(key);
-            } else if (action == AKEY_EVENT_ACTION_UP) {
-                processKeyUp(key);
-            }
-        }
-    });
+        });
+    }
     if (eventType == AINPUT_EVENT_TYPE_MOTION) {
         return 1;
     } else if (eventType == AINPUT_EVENT_TYPE_KEY) {
@@ -553,6 +601,7 @@ void AndroidWindow::handleTextInput(std::string text)
 
 void AndroidWindow::showTextEditor(const std::string& title, const std::string& description, const std::string& text, int flags)
 {
+    cancelTouches();
     g_graphicsDispatcher.addEvent([&, title, description, text, flags] {
         JNIEnv* env = getJNIEnv();
         JavaVMAttachArgs javaVMAttachArgs;
