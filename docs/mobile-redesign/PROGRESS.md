@@ -5,3 +5,5 @@ Fase 02 anticipada sobre 470b7fc. androidwindow.cpp/.h, androidcontacts.h y clie
 Fases 01–03 sobre 3fbec59. game_mobilehud + interface.otmod, game_console, game_actionbar, game_battle. HUD, selección, bloqueo, privados y chat compacto. ci/tests/mobile.lua pasó en Linux -mobile con grabación 860. Se vio la interfaz en Xvfb. Pendiente IME Android y validar entradas físicas.
 
 Fase 03 sobre 5abb39e. Android OTClientV8.java, androidwindow.cpp y game_console/game_mobilehud usan editor inferior dedicado y restauran borrador al cancelar. Versión Gradle 1.1.0-alpha.1. Falta validar IME y envío en Android real. Siguiente acción: CI android.
+
+Fase 04 sobre 013a365. game_mobilehud/storage, game_npctrade y game_console. Dos vistas paginadas de contenedores, controles de cantidad y respuestas manuales. El replay abrió y cerró storage. Ajustado margen temporal del runner (esperas absolutas). Pendiente comercio y transferencias reales. Sigue configuración de perfiles.

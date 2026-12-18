@@ -52,6 +52,30 @@ function init()
 
   setupPanel = npcWindow:recursiveGetChildById('setupPanel')
   quantityScroll = setupPanel:getChildById('quantityScroll')
+  if g_app.isMobile() then
+    quantityScroll:setMarginLeft(44)
+    quantityScroll:setMarginRight(92)
+    local function amountButton(label, side, offset, callback)
+      local button = g_ui.createWidget('Button', setupPanel)
+      button:setSize({width=40, height=28})
+      button:setText(label)
+      button:addAnchor(side, 'parent', side)
+      button:addAnchor(AnchorBottom, 'parent', AnchorBottom)
+      if side == AnchorRight then button:setMarginRight(offset) end
+      button.onClick = callback
+    end
+    amountButton('-', AnchorLeft, 0, function() quantityScroll:decrement(1) end)
+    amountButton('+', AnchorRight, 46, function() quantityScroll:increment(1) end)
+    amountButton('Qty', AnchorRight, 0, function()
+      local item = selectedItem
+      if not item or quantityScroll:getMaximum() < 1 then return end
+      displayNumberInputBox('Quantity', item.name, function(n)
+        if item == selectedItem and npcWindow:isVisible() then
+          quantityScroll:setValue(math.max(1, math.min(n, quantityScroll:getMaximum())))
+        end
+      end, nil, 1, quantityScroll:getMaximum(), quantityScroll:getValue(), 1)
+    end)
+  end
   idLabel = setupPanel:getChildById('id')
   nameLabel = setupPanel:getChildById('name')
   priceLabel = setupPanel:getChildById('price')

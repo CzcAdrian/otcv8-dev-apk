@@ -1,0 +1,71 @@
+StoragePane < FlatPanel
+  width: 260
+  anchors.top: parent.top
+  anchors.bottom: parent.bottom
+  margin-bottom: 36
+
+  Button
+    id: choose
+    anchors.left: parent.left
+    anchors.right: up.left
+    anchors.top: parent.top
+    height: 32
+
+  Button
+    id: up
+    anchors.right: parent.right
+    anchors.top: parent.top
+    size: 44 32
+    text: Up
+
+  Panel
+    id: slots
+    anchors.top: choose.bottom
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.bottom: back.top
+    margin: 4
+    layout:
+      type: grid
+      cell-size: 40 40
+      num-columns: 6
+
+  Button
+    id: back
+    text: <
+    size: 52 30
+    anchors.left: parent.left
+    anchors.bottom: parent.bottom
+
+  Label
+    id: page
+    anchors.verticalCenter: prev.verticalCenter
+    anchors.horizontalCenter: parent.horizontalCenter
+
+  Button
+    id: forward
+    text: >
+    size: 52 30
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+
+MainWindow
+  id: mobileStorage
+  text: Backpacks / Depot
+  size: 560 332
+  @onEscape: modules.game_mobilehud.closeStorage()
+
+  StoragePane
+    id: source
+    anchors.left: parent.left
+
+  StoragePane
+    id: destination
+    anchors.right: parent.right
+
+  Button
+    anchors.bottom: parent.bottom
+    anchors.horizontalCenter: parent.horizontalCenter
+    size: 120 30
+    text: Back
+    @onClick: modules.game_mobilehud.closeStorage()

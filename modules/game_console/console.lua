@@ -125,6 +125,27 @@ function init()
   consoleContentPanel = consolePanel:getChildById('consoleContentPanel')
   consoleTabBar = consolePanel:getChildById('consoleTabBar')
   consoleTabBar:setContentWidget(consoleContentPanel)
+  if g_app.isMobile() then
+    local replies = g_ui.createWidget('Panel', consolePanel)
+    replies:setId('npcReplies')
+    replies:addAnchor(AnchorBottom, 'consoleTextEdit', AnchorTop)
+    replies:addAnchor(AnchorLeft, 'parent', AnchorLeft)
+    replies:addAnchor(AnchorRight, 'parent', AnchorRight)
+    replies:setHeight(27)
+    replies:hide()
+    for i, word in ipairs({'Hi','Trade','Yes','No','Bye'}) do
+      local reply = g_ui.createWidget('Button', replies)
+      reply:setSize({width=50, height=26})
+      reply:addAnchor(AnchorLeft, 'parent', AnchorLeft)
+      reply:addAnchor(AnchorTop, 'parent', AnchorTop)
+      reply:setMarginLeft((i-1)*51)
+      reply:setText(word)
+      reply.onClick = function()
+        local tab = getCurrentTab()
+        if tab and tab.npcChat then sendMessage(word, tab) end
+      end
+    end
+  end
   channels = {}
     
   consolePanel.onDragEnter = onDragEnter
@@ -337,6 +358,11 @@ function focusMobileTab(name)
 end
 
 function onTabChange(tabBar, tab)
+  if g_app.isMobile() and consolePanel.npcReplies then
+    local npc = tab and (tab.npcChat or tab:getText() == 'NPCs')
+    consolePanel.npcReplies:setVisible(npc == true)
+    consoleContentPanel:setMarginBottom(npc and 27 or 0)
+  end
   if g_app.isMobile() and tab and modules.game_mobilehud and modules.game_interface.isChatVisible() then
     modules.game_mobilehud.read(tab:getText())
   end

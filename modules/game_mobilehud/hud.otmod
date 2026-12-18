@@ -2,6 +2,6 @@ Module
   name: game_mobilehud
   description: Classic landscape controls
   sandboxed: true
-  scripts: [ hud ]
+  scripts: [ storage, hud ]
   @onLoad: init()
   @onUnload: terminate()

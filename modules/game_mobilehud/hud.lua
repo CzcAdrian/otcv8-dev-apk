@@ -110,6 +110,7 @@ local function menu()
     g_settings.set('classicDirectAttack', not direct)
   end)
   popup:addOption(modules.game_actionbar.isEditing() and 'Save hotkeys' or 'Edit hotkeys', modules.game_actionbar.toggleEditing)
+  popup:addOption('Backpacks / Depot', openStorage)
   popup:addOption('Battle filters', modules.game_battle.toggle)
   popup:addOption('Classic toolbar', modules.client_topmenu.toggle)
   popup:addOption('Quest Log', modules.game_questlog.toggle)
@@ -195,6 +196,7 @@ end
 
 local function offline()
   if not hud then return end
+  closeStorage()
   chatState(0, 1, false)
   g_ui.onChatState = nil
   disconnect(LocalPlayer, stats)
