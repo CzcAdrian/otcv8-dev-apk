@@ -55,6 +55,7 @@ function manualTarget(action)
 end
 
 local function clearTarget()
+  if not g_app.isMobile() then return end
   targets = {}
   selectCreature(nil)
 end
@@ -310,7 +311,7 @@ function checkCreatures()
   battlePanel:getLayout():disableUpdates()
   
   local valid = false
-  targets = {}
+  if g_app.isMobile() then targets = {} end
   -- sorting
   local ascOrder = isSortAsc()
   for i=1,#creatures do  

@@ -43,6 +43,41 @@ local ACTION = {
 }
 
 -- servers may have different id's, change if not working properly (only for protocols 910+)
+-- Counts describe visible items, not the contents of closed bags.
+local countEvent
+local function refreshCounts()
+  countEvent = nil
+  local player = g_game.getLocalPlayer()
+  if not player then return end
+  local totals = {}
+  local function add(item)
+    if not item then return end
+    local id = item:getId()
+    totals[id] = (totals[id] or 0) + item:getCount()
+  end
+  for i=InventorySlotFirst,InventorySlotLast do add(player:getInventoryItem(i)) end
+  for _, bag in pairs(g_game.getContainers()) do
+    for _, item in pairs(bag:getItems()) do add(item) end
+  end
+  for i=1,3 do
+    local bar = actionBars[i]
+    if bar and bar:isVisible() then
+      for _, slot in ipairs(bar.tabBar:getChildren()) do
+        if slot.type == TYPE.ITEM then
+          local n = totals[slot.item:getItemId()]
+          slot.parameterText:setText(n and tostring(n) or '')
+          slot.parameterText:setColor(n and n <= 5 and '#ff976a' or '#ffffff')
+        end
+      end
+    end
+  end
+end
+
+local function queueCounts()
+  if not countEvent then countEvent = scheduleEvent(refreshCounts, 100) end
+end
+local bagChanges = {onOpen=queueCounts, onClose=queueCounts, onSizeChange=queueCounts, onUpdateItem=queueCounts}
+
 local function translateVocation(id) 
   if id == 1 or id == 11 then
     return 8 -- ek
@@ -140,11 +175,26 @@ function createActionBars()
     actionBars[i] = g_ui.loadUI(layout, parent)
     actionBars[i]:setId("actionbar."..i)
     actionBars[i].n = i
+    if g_app.isMobile() and i <= 3 then
+      local bar = actionBars[i]
+      bar.prevPanel:setWidth(36)
+      bar.nextPanel:setWidth(50)
+      bar.prevPanel.first:hide()
+      bar.nextPanel.last:hide()
+      bar.prevPanel.prev:addAnchor(AnchorBottom, 'parent', AnchorBottom)
+      bar.nextPanel.next:addAnchor(AnchorBottom, 'parent', AnchorBottom)
+    end
     parent:moveChildToIndex(actionBars[i], index)
   end
 end
 
 function offline()
+  if g_app.isMobile() then
+    disconnect(Container, bagChanges)
+    disconnect(LocalPlayer, {onInventoryChange=queueCounts})
+    removeEvent(countEvent)
+    countEvent = nil
+  end
   editing = false
   -- save settings to json
   save()
@@ -175,6 +225,10 @@ function offline()
 end
 
 function online()
+  if g_app.isMobile() then
+    connect(Container, bagChanges)
+    connect(LocalPlayer, {onInventoryChange=queueCounts})
+  end
   settingsFile = modules.client_profiles.getSettingsFilePath("actionbar_v2.json")
   -- load settings
   load()
@@ -194,6 +248,7 @@ function show()
     local enabled = g_settings.getBoolean("actionbar"..i, false)
 
     actionbar:setOn(enabled)
+    if g_app.isMobile() and i <= 3 then actionbar:setHeight(enabled and 48 or 0) end
     setupActionBar(i)
   end
 end
@@ -282,12 +337,16 @@ function moveActionButtons(widget)
   local scroll = actionBar.actionScroll
   local buttons = {actionBar.prevPanel.prev, actionBar.prevPanel.first, actionBar.nextPanel.next, actionBar.nextPanel.last}
 
+  local step = 37
+  if g_app.isMobile() and actionBar.n <= 3 then
+    step = math.max(1, math.floor(actionBar.tabBar:getWidth() / 45)) * 45
+  end
   if dir == "next" then
-    scroll:increment(37)
+    scroll:increment(step)
   elseif dir == "last" then
     scroll:setValue(scroll:getMaximum())
   elseif dir == "prev" then
-    scroll:decrement(37)
+    scroll:decrement(step)
   else
     scroll:setValue(scroll:getMinimum())
   end
@@ -376,6 +435,7 @@ function setupActionBar(n)
       local layout = n < 4 and 'ActionButton' or 'SideActionButton'
       local widget = g_ui.createWidget(layout, actionbar.tabBar)
       widget:setId(actionbar.n.."."..i)
+      if g_app.isMobile() and n <= 3 then widget:setWidth(44) end
 
       setupButton(widget)
     end
@@ -383,6 +443,9 @@ function setupActionBar(n)
 end
 
 function setupButton(widget)
+  if g_app.isMobile() and widget.hotkey and widget.hotkey ~= '' and widget.callback then
+    g_keyboard.unbindKeyPress(widget.hotkey, widget.callback, modules.game_interface.getRootPanel())
+  end
   local id = widget:getId()
   local config = settings[id]
   local actionbar = widget:getParent():getParent()
@@ -462,6 +525,8 @@ function setupButton(widget)
   -- Click is emitted once for a completed primary or secondary tap inside
   -- the same widget. A release alone could belong to a drag from elsewhere.
   if g_app.isMobile() then
+    if widget.type == TYPE.ITEM then queueCounts() end
+    widget.parameterText:setPhantom(true)
     widget.item.selectable = editing
     widget.item.onClick = function(_, pos)
       if editing then
@@ -559,6 +624,9 @@ function setupButton(widget)
   tooltip = tooltip.."\n\n\tAction:  ".. actionDesc
   tooltip = tooltip.."\nHotkeys:  ".. hotkeyDesc
 
+  if g_app.isMobile() and widget.type == TYPE.ITEM then
+    tooltip = tooltip .. '\nCount: equipment and open containers only'
+  end
   widget.item:setTooltip(tooltip)
 end
 
@@ -1063,26 +1131,6 @@ function setupAction(widget)
     end
   elseif widget.type == TYPE.SPELL then
     widget.callback = function()
-      if g_app.isMobile() then -- turn to direction of targer
-        local target = g_game.getAttackingCreature()
-        if target then
-          local pos = g_game.getLocalPlayer():getPosition()
-          local tpos = target:getPosition()
-          if pos and tpos then
-            local offx = tpos.x - pos.x
-            local offy = tpos.y - pos.y
-            if offy < 0 and offx <= 0 and math.abs(offx) < math.abs(offy) then
-              g_game.turn(Directions.North)
-            elseif offy > 0 and offx >= 0 and math.abs(offx) < math.abs(offy) then
-              g_game.turn(Directions.South)
-            elseif offx < 0 and offy <= 0 and math.abs(offx) > math.abs(offy) then
-              g_game.turn(Directions.West)
-            elseif offx > 0 and offy >= 0 and math.abs(offx) > math.abs(offy) then
-              g_game.turn(Directions.East)
-            end
-          end
-        end
-      end
       local paramText 
       if widget.spellData.param and widget.spellData.param:len() > 0 then
         paramText = ' "'.. widget.spellData.param ..'"' 
@@ -1154,7 +1202,7 @@ function setupAction(widget)
   if g_app.isMobile() and widget.callback then
     local execute = widget.callback
     widget.callback = function()
-      if not editing then execute() end
+      if not editing and not modules.game_mobilehud.isTyping() then execute() end
     end
   end
   if widget.hotkey and widget.hotkey:len() > 0 and widget.callback then

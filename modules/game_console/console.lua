@@ -690,6 +690,25 @@ function addTabText(text, speaktype, tab, creatureName)
     end
   end
 
+  if g_app.isMobile() then
+    label.onClick = nil
+    if speaktype.npcChat and creatureName ~= g_game.getCharacterName() then
+      local parts = getNewHighlightedText(text, speaktype.color, "#1f9ffe")
+      label.onClick = function(self, pos)
+        if tab ~= getCurrentTab() or not tab.npcChat then return end
+        local index = self:getTextPos(pos)
+        for i=1,#parts,2 do
+          local word = parts[i]
+          if index >= 0 and index < #word and parts[i+1] == "#1f9ffe" then
+            -- Send only ordinary keywords, never parse chat commands from NPC text.
+            if word:match("^[%w ]+$") and #word <= 60 then sendMessage(word, tab) end
+            return
+          end
+          index = index - #word
+        end
+      end
+    end
+  end
   label.name = creatureName
   consoleBuffer.onMouseRelease = function(self, mousePos, mouseButton)
     processMessageMenu(mousePos, mouseButton, nil, nil, nil, tab)

@@ -1,4 +1,6 @@
 local hud
+local typing = false
+function isTyping() return typing end
 local rowCount = 0
 local notices = {}
 local unread = {}
@@ -77,7 +79,8 @@ local function updateStats()
   hud.header.xp:setText('Lv. ' .. player:getLevel() .. '   ' .. xp .. '%')
   local minutes = player:getStamina()
   local cap = math.floor(player:getFreeCapacity())
-  hud.header.info:setText(string.format('STA %d:%02d  Cap %d', math.floor(minutes/60), minutes%60, cap))
+  local stamina = g_game.getFeature(GamePlayerStamina) and string.format('STA %d:%02d  ', math.floor(minutes/60), minutes%60) or ''
+  hud.header.info:setText(stamina .. 'Cap ' .. cap)
   hud.header.info:setColor(cap < 50 and '#ff957c' or '#cce3b0')
 end
 
@@ -113,7 +116,12 @@ local function menu()
   popup:addOption('Profiles', function() modules.game_actionbar.profilesMenu(hud.header.menu:getPosition()) end)
   popup:addOption('Backpacks / Depot', openStorage)
   popup:addOption('Battle filters', modules.game_battle.toggle)
-  popup:addOption('Classic toolbar', modules.client_topmenu.toggle)
+  popup:addOption('Classic toolbar', function()
+    modules.client_topmenu.toggle()
+    modules.game_interface.getRootPanel().gameTopBar:setVisible(modules.client_topmenu.getTopMenu():isVisible())
+  end)
+  popup:addOption('Console', function() toggleChat() end)
+  popup:addOption('Joystick opacity', modules.client_mobile.cycleOpacity)
   popup:addOption('Quest Log', modules.game_questlog.toggle)
   popup:addOption('VIP', modules.game_viplist.toggle)
   popup:addOption('Options', modules.client_options.toggle)
@@ -125,6 +133,7 @@ end
 
 local function chatState(covered, height, restore, text)
   if not hud or height <= 0 then return end
+  typing = covered > 0
   local panel = modules.game_interface.getBottomPanel()
   local offset = math.min(hud:getHeight()-52, math.floor(hud:getHeight()*covered/height))
   panel:setMarginBottom(math.max(0, offset))
@@ -143,6 +152,7 @@ local function online()
   hud = g_ui.loadUI('hud', root)
   modules.client_topmenu.hide()
   modules.game_stats.hide()
+  root.gameTopBar:hide()
   root.gameRightPanels:setMarginTop(32)
   for i=1,3 do
     local row = g_ui.createWidget('ClassicKey', hud.rows)
@@ -163,6 +173,8 @@ local function online()
     local available = hud:getHeight()-94-rowCount*28
     root.gameRightPanels:setMarginBottom(150)
     local space = math.max(120, math.min(320, width - 404))
+    hud.vitals.hp:setWidth(math.floor(space/2))
+    hud.vitals.mp:setWidth(math.floor(space/2))
     hud.vitals:setWidth(space)
     hud.notices:setWidth(space)
     hud.header.xp:setWidth(math.max(76, width - 499))
@@ -181,7 +193,13 @@ local function online()
   end
   hud.header.skills.onClick = modules.game_skills.toggle
   hud.header.map.onClick = modules.game_minimap.toggle
-  hud.header.bag.onClick = modules.game_inventory.toggle
+  hud.header.bag.onClick = function()
+    modules.game_inventory.toggle()
+    g_settings.set('classicInventory', modules.game_inventory.inventoryWindow:isVisible())
+  end
+  if not g_settings.getBoolean('classicInventory', true) and modules.game_inventory.inventoryWindow:isVisible() then
+    modules.game_inventory.toggle()
+  end
   hud.combat.list.onClick = function()
     if rowCount == 0 then return modules.game_battle.toggle() end
     hud.rows:setVisible(not hud.rows:isVisible())
@@ -203,6 +221,7 @@ local function offline()
   disconnect(LocalPlayer, stats)
   clearNotices()
   unread = {}
+  modules.game_interface.getRootPanel().gameTopBar:show()
   modules.client_topmenu.show()
   hud:destroy()
   hud = nil

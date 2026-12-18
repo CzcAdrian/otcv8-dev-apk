@@ -40,11 +40,19 @@ local function androidPad(phase, x, y)
   return true
 end
 
+function cycleOpacity()
+  local opacity = g_settings.getNumber('classicPadOpacity', 75)
+  opacity = opacity >= 100 and 50 or opacity + 25
+  g_settings.set('classicPadOpacity', opacity)
+  keypad:setOpacity(opacity / 100)
+end
+
 -- public functions
 function init()
   if not g_app.isMobile() then return end
   overlay = g_ui.displayUI('mobile')
   keypad = overlay.keypad
+  keypad:setOpacity(g_settings.getNumber('classicPadOpacity', 75) / 100)
   overlay:raise()
   
   zoomInButton = modules.client_topmenu.addLeftButton('zoomInButton', 'Zoom In', '/images/topbuttons/zoomin', function() g_app.scaleUp() end)
@@ -75,10 +83,10 @@ function init()
     g_ui.onAndroidPad = androidPad
   else
     connect(keypad, {
-    onTouchPress = onKeypadTouchPress,
-    onTouchRelease = onKeypadTouchRelease,  
-    onMouseMove = onKeypadTouchMove
-  })
+      onTouchPress = onKeypadTouchPress,
+      onTouchRelease = onKeypadTouchRelease,
+      onMouseMove = onKeypadTouchMove
+    })
   end
   connect(g_game, { 
     onGameStart = online,
@@ -106,10 +114,10 @@ function terminate()
     stopPad()
   else
     disconnect(keypad, {
-    onTouchPress = onKeypadTouchPress,
-    onTouchRelease = onKeypadTouchRelease,  
-    onMouseMove = onKeypadTouchMove
-  })
+      onTouchPress = onKeypadTouchPress,
+      onTouchRelease = onKeypadTouchRelease,
+      onMouseMove = onKeypadTouchMove
+    })
   end
   disconnect(g_game, { 
     onGameStart = online,

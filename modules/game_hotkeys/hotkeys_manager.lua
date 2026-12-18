@@ -432,6 +432,8 @@ function prepareKeyCombo(keyCombo, ticks)
 end
 
 function doKeyCombo(keyCombo, repeated)
+  if g_app.isMobile() and modules.game_mobilehud and
+     (modules.game_mobilehud.isTyping() or modules.game_actionbar.isEditing()) then return end
   if not g_game.isOnline() then return end
   if modules.game_console and modules.game_console.isChatEnabled() then
     if keyCombo:len() == 1 then 

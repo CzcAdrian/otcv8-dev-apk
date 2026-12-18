@@ -54,7 +54,7 @@ function exportMobile(slots)
       local spell = slot.spellData
       if actions[slot.mobileAction] then
         out[id] = {action=slot.mobileAction}
-      elseif slot.type == 3 and slot.itemId and slot.action then
+      elseif slot.type == 3 and type(slot.itemId) == 'number' and type(slot.action) == 'number' then
         out[id] = {item=slot.itemId, use=slot.action}
       elseif slot.type == 2 and spell and (not spell.param or spell.param == '') then
         local known = SpellInfo.Default[spell.name]

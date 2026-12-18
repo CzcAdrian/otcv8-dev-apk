@@ -43,8 +43,13 @@ UIWidget
       color: #cce3b0
     ClassicKey
       id: voice
-      text: Mic / Spk
-      width: 68
+      text: Mic
+      width: 34
+      enabled: false
+    ClassicKey
+      id: speaker
+      icon: /images/topbuttons/audio_mute
+      width: 34
       enabled: false
     ClassicKey
       id: bell
