@@ -579,7 +579,7 @@ function addPrivateText(text, speaktype, name, isPrivateCommand, creatureName)
   local focus = false
   if speaktype.npcChat then
     name = 'NPCs'
-    focus = true
+    focus = not (g_app.isMobile() and modules.game_mobilehud and modules.game_mobilehud.isTyping())
   end
 
   local privateTab = getTab(name)

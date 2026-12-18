@@ -40,6 +40,13 @@ local function androidPad(phase, x, y)
   return true
 end
 
+function fitPad(height)
+  local diameter = math.min(150, math.max(104, height - 240))
+  keypad:setHeight(diameter)
+  keypad:setImageRect({x=math.floor((200-diameter)/2),y=0,width=diameter,height=diameter})
+  return diameter
+end
+
 function cycleOpacity()
   local opacity = g_settings.getNumber('classicPadOpacity', 75)
   opacity = opacity >= 100 and 50 or opacity + 25
@@ -81,6 +88,11 @@ function init()
   })
   if android then
     g_ui.onAndroidPad = androidPad
+    g_ui.onAndroidCancel = function()
+      removeEvent(updateCursorEvent)
+      overlay.cursor:hide()
+      if modules.game_actionbar then modules.game_actionbar.cancelMobileDrag() end
+    end
   else
     connect(keypad, {
       onTouchPress = onKeypadTouchPress,
@@ -110,6 +122,7 @@ function terminate()
     onMouseMove = onMouseMove 
   })
   if android then
+    g_ui.onAndroidCancel = nil
     g_ui.onAndroidPad = nil
     stopPad()
   else
@@ -228,10 +241,11 @@ function executeWalk()
   keypadMousePos.x = math.min(1, math.max(0, keypadMousePos.x))
   keypadMousePos.y = math.min(1, math.max(0, keypadMousePos.y))
   local angle = math.atan2(keypadMousePos.x - 0.5, keypadMousePos.y - 0.5)
-  local maxTop = math.abs(math.cos(angle)) * 75
-  local marginTop = math.max(-maxTop, math.min(maxTop, (keypadMousePos.y - 0.5) * 150))
-  local maxLeft = math.abs(math.sin(angle)) * 75
-  local marginLeft = math.max(-maxLeft, math.min(maxLeft, (keypadMousePos.x - 0.5) * 150))
+  local radius = keypad:getHeight()/2
+  local maxTop = math.abs(math.cos(angle)) * radius
+  local marginTop = math.max(-maxTop, math.min(maxTop, (keypadMousePos.y - 0.5) * 2 * radius))
+  local maxLeft = math.abs(math.sin(angle)) * radius
+  local marginLeft = math.max(-maxLeft, math.min(maxLeft, (keypadMousePos.x - 0.5) * 2 * radius))
   keypad.pointer:setMarginTop(marginTop)
   keypad.pointer:setMarginLeft(marginLeft)
   local dir

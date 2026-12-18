@@ -414,6 +414,8 @@ void AndroidWindow::handleCmd(int32_t cmd)
 void AndroidWindow::cancelTouches()
 {
     if (!m_onInputEvent) return;
+    if (m_contacts.active(AndroidContacts::Primary) || m_touchDrag)
+        g_lua.callGlobalField("g_ui", "onAndroidCancel");
     if (m_contacts.active(AndroidContacts::Pad))
         g_lua.callGlobalField("g_ui", "onAndroidPad", 2, 0, 0);
     m_contacts = AndroidContacts();

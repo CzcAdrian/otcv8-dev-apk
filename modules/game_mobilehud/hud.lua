@@ -12,7 +12,8 @@ local function updateBadge()
   local count = 0
   for _, n in pairs(unread) do count = count + n end
   hud.header.chat:setText(count > 0 and ('Chat ' .. math.min(99, count)) or 'Chat')
-  hud.header.bell:setText(alerts() and 'Alert' or 'Mute')
+  hud.header.bell:setIconColor(alerts() and '#ffdf84' or '#888888')
+  hud.header.bell:setTooltip(alerts() and 'Private alerts on' or 'Private alerts off')
 end
 
 local function removeNotice(entry)
@@ -145,6 +146,33 @@ local function chatState(covered, height, restore, text)
   if restore then modules.game_console.setTextEditText(text) end
 end
 
+-- The fixed height inventory needs 200 logical pixels. In short windows
+-- keep one side view at a time without saving a forced close to MiniWindows.
+local compact
+local function side(key, visible)
+  local bag = key == 'bag'
+  local widget = bag and modules.game_inventory.inventoryWindow or modules.game_minimap.minimapWindow
+  local button = bag and modules.game_inventory.inventoryButton or modules.game_minimap.minimapButton
+  if not widget or not button then return end
+  if visible then widget:open(true) else widget:close(true) end
+  button:setOn(visible)
+end
+
+function toggleSide(key)
+  local bag = key == 'bag'
+  local widget = bag and modules.game_inventory.inventoryWindow or modules.game_minimap.minimapWindow
+  local show = not widget:isVisible()
+  if compact then
+    if show then side(bag and 'map' or 'bag', false) end
+    g_settings.set('classicCompactSide', show and key or 'none')
+    side(key, show)
+  elseif bag then
+    modules.game_inventory.toggle()
+  else
+    modules.game_minimap.toggle()
+  end
+end
+
 local function online()
   if hud then return end
   local root = modules.game_interface.getRootPanel()
@@ -171,7 +199,19 @@ local function online()
     local width = hud:getWidth()
     rowCount = math.max(0, math.min(3, math.floor((hud:getHeight()-292)/28)))
     local available = hud:getHeight()-94-rowCount*28
-    root.gameRightPanels:setMarginBottom(150)
+    local height = hud:getHeight()
+    if height > 0 then
+      local pad = modules.client_mobile.fitPad(height)
+      local short = height - pad - 32 < 355
+      if short and not compact then
+        local key = g_settings.getString('classicCompactSide', 'bag')
+        if key ~= 'map' then side('map', false) end
+        if key ~= 'bag' then side('bag', false) end
+        if key == 'map' or key == 'bag' then side(key, true) end
+      end
+      compact = short
+      root.gameRightPanels:setMarginBottom(pad)
+    end
     local space = math.max(120, math.min(320, width - 404))
     hud.vitals.hp:setWidth(math.floor(space/2))
     hud.vitals.mp:setWidth(math.floor(space/2))
@@ -192,14 +232,8 @@ local function online()
     updateBadge()
   end
   hud.header.skills.onClick = modules.game_skills.toggle
-  hud.header.map.onClick = modules.game_minimap.toggle
-  hud.header.bag.onClick = function()
-    modules.game_inventory.toggle()
-    g_settings.set('classicInventory', modules.game_inventory.inventoryWindow:isVisible())
-  end
-  if not g_settings.getBoolean('classicInventory', true) and modules.game_inventory.inventoryWindow:isVisible() then
-    modules.game_inventory.toggle()
-  end
+  hud.header.map.onClick = function() toggleSide('map') end
+  hud.header.bag.onClick = function() toggleSide('bag') end
   hud.combat.list.onClick = function()
     if rowCount == 0 then return modules.game_battle.toggle() end
     hud.rows:setVisible(not hud.rows:isVisible())
@@ -225,6 +259,7 @@ local function offline()
   modules.client_topmenu.show()
   hud:destroy()
   hud = nil
+  compact = nil
 end
 
 function init()

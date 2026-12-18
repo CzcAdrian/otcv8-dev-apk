@@ -18,7 +18,11 @@ function toggleEditing()
     bar:setBorderColor('#e8b353')
     bar:setBorderWidth(editing and 2 or 0)
   end
-  if not editing then destroyAssignWindows() save() end
+  if not editing then
+    cancelMobileDrag()
+    destroyAssignWindows()
+    save()
+  end
 end
 local settings = {}
 local settingsFile = ""
@@ -190,6 +194,7 @@ end
 
 function offline()
   if g_app.isMobile() then
+    cancelMobileDrag()
     disconnect(Container, bagChanges)
     disconnect(LocalPlayer, {onInventoryChange=queueCounts})
     removeEvent(countEvent)
@@ -364,8 +369,16 @@ function moveActionButtons(widget)
   buttons[4].image:setOn(nextEnabled)
 end
 
+function cancelMobileDrag()
+  if not cachedSettings then return end
+  cachedSettings.widget.item:setBorderColor('#00000000')
+  cachedSettings = nil
+  g_mouse.popCursor('target')
+  mouseGrabberWidget:ungrabMouse()
+end
+
 function onDropActionButton(self, mousePosition, mouseButton)
-  if not g_ui.isMouseGrabbed() then return end
+  if not cachedSettings or not g_ui.isMouseGrabbed() then return end
 
   local clickedWidget = modules.game_interface.getRootPanel():recursiveGetChildByPos(mousePosition, false)
   if clickedWidget and clickedWidget:getParent() and clickedWidget:getParent():getStyleName():find('ActionButton') then
@@ -1109,8 +1122,7 @@ function setupAction(widget)
   if widget.mobileAction and mobileActions[widget.mobileAction] then
     widget.callback = function()
       local key = widget.mobileAction
-      if key == 'bag' then modules.game_inventory.toggle()
-      elseif key == 'map' then modules.game_minimap.toggle()
+      if key == 'bag' or key == 'map' then modules.game_mobilehud.toggleSide(key)
       elseif key == 'chat' then modules.game_mobilehud.toggleChat()
       else modules.game_battle.manualTarget(key) end
     end

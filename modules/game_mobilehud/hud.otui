@@ -43,7 +43,8 @@ UIWidget
       color: #cce3b0
     ClassicKey
       id: voice
-      text: Mic
+      icon: /images/game/mobile/microphone
+      tooltip: Voice unavailable
       width: 34
       enabled: false
     ClassicKey
@@ -53,7 +54,7 @@ UIWidget
       enabled: false
     ClassicKey
       id: bell
-      text: Alert
+      icon: /images/game/mobile/bell
     ClassicKey
       id: chat
       width: 64
