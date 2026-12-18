@@ -7,3 +7,5 @@ Fases 01–03 sobre 3fbec59. game_mobilehud + interface.otmod, game_console, gam
 Fase 03 sobre 5abb39e. Android OTClientV8.java, androidwindow.cpp y game_console/game_mobilehud usan editor inferior dedicado y restauran borrador al cancelar. Versión Gradle 1.1.0-alpha.1. Falta validar IME y envío en Android real. Siguiente acción: CI android.
 
 Fase 04 sobre 013a365. game_mobilehud/storage, game_npctrade y game_console. Dos vistas paginadas de contenedores, controles de cantidad y respuestas manuales. El replay abrió y cerró storage. Ajustado margen temporal del runner (esperas absolutas). Pendiente comercio y transferencias reales. Sigue configuración de perfiles.
+
+Fase 05 sobre 1171105. game_actionbar/mobileprofiles.lua, actionbar.lua, actionbar.otmod, game_mobilehud/hud.lua y ci/tests/mobile.lua. Creación, selección, edición, copia, renombrado, eliminación e intercambio JSON. Replay local pasó creación, colisión, recarga, privacidad y validación de objetos y acciones. Falta validar uso físico del editor y varios personajes. Siguiente bloque: contadores visibles, protección de entradas y verificación CI.

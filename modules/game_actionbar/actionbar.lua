@@ -101,6 +101,7 @@ function init()
 end
 
 function terminate()
+  if g_app.isMobile() and mouseGrabberWidget then mouseGrabberWidget:destroy() end
   disconnect(g_game, {
     onGameStart = online,
     onGameEnd = offline,
@@ -150,7 +151,7 @@ function offline()
 
   -- destroy windows
   destroyAssignWindows()
-  mouseGrabberWidget:destroy()
+  if not g_app.isMobile() then mouseGrabberWidget:destroy() end
 
   -- remove binds
   for index, actionbar in ipairs(actionBars) do
@@ -350,6 +351,14 @@ end
 
 function setupActionBar(n)
   local actionbar = actionBars[n]
+  if g_app.isMobile() then
+    for _, old in ipairs(actionbar.tabBar:getChildren()) do
+      removeEvent(old.cooldownEvent)
+      if old.hotkey and old.hotkey ~= '' and old.callback then
+        g_keyboard.unbindKeyPress(old.hotkey, old.callback, modules.game_interface.getRootPanel())
+      end
+    end
+  end
   local visible = actionbar:isVisible()
   local locked = settings[actionbar:getId()]
   if g_app.isMobile() then locked = not editing end
@@ -1220,7 +1229,18 @@ function updateCooldown(action)
   action.cooldownEvent = scheduleEvent(function() updateCooldown(action) end, retry)
 end
 
+function currentMobileSlots()
+  return settings
+end
+
+function reloadMobileSlots()
+  destroyAssignWindows()
+  load()
+  show()
+end
+
 function save()
+  if g_app.isMobile() and saveMobileProfile(settings) then return end
   local status, result = pcall(function() return json.encode(settings, 2) end)
   if not status then
       return g_logger.error(
@@ -1237,6 +1257,10 @@ function save()
 end
 
 function load()
+  if g_app.isMobile() then
+    local slots = openMobileProfiles()
+    if slots then settings = slots return end
+  end
   if g_resources.fileExists(settingsFile) then
       local status, result = pcall(function()
           return json.decode(g_resources.readFileContents(settingsFile))
